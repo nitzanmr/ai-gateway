@@ -1,0 +1,49 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "context7": {
+      "type": "local",
+      "command": ["npx", "-y", "@upstash/context7-mcp"],
+      "enabled": true,
+      "environment": {
+        "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}"
+      }
+    },
+    "grep": {
+      "type": "local",
+      "command": ["npx", "-y", "@247arjun/mcp-grep"],
+      "enabled": true
+    },
+    "serena": {
+      "type": "local",
+      "command": [
+        "/path/to/uvx",
+        "--from", "git+https://github.com/oraios/serena",
+        "serena", "start-mcp-server",
+        "--context", "oaicompat-agent",
+        "--project", "/path/to/ai-gateway"
+      ],
+      "enabled": false,
+      "environment": {
+        "PYTHONUNBUFFERED": "1"
+      }
+    }
+  },
+  "provider": {
+    "ai-gateway": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "AI Gateway",
+      "options": {
+        "baseURL": "http://localhost:9000/v1"
+      },
+      "models": {
+        "claude":  { "name": "Claude Sonnet 4 (CLI)",       "limit": { "context": 200000,  "output": 65536  } },
+        "gemini":  { "name": "Gemini 2.5 Flash (CLI)",      "limit": { "context": 1000000, "output": 65536  } },
+        "auto":    { "name": "Auto (Claude→Gemini fallback)","limit": { "context": 200000,  "output": 65536  } },
+        "vision":  { "name": "Vision (GPT-4o-mini + images)","limit": { "context": 128000,  "output": 16384  } },
+        "gpt-4o":  { "name": "GPT-4o (GitHub)",             "limit": { "context": 128000,  "output": 16384  } },
+        "gpt-4o-mini": { "name": "GPT-4o Mini (GitHub)",    "limit": { "context": 128000,  "output": 16384  } }
+      }
+    }
+  }
+}

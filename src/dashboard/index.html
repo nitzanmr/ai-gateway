@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Gateway — Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/dashboard/static/style.css" />
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Sidebar ──────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">AI</div>
+      <div>
+        <div class="logo-text">AI Gateway</div>
+        <div class="logo-sub">Proxy Dashboard</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-label">Main Menu</div>
+      <a class="nav-item active" data-view="overview" onclick="switchView('overview')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Overview
+      </a>
+      <a class="nav-item" data-view="logs" onclick="switchView('logs')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        Live Logs
+      </a>
+      <a class="nav-item" data-view="guardrails" onclick="switchView('guardrails')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+        Guardrails
+        <span class="nav-badge" id="guardrails-badge" style="display:none">0</span>
+      </a>
+    </div>
+
+    <div class="sidebar-section">
+      <a class="nav-item" data-view="keys" onclick="switchView('keys')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+        API Keys
+      </a>
+      <a class="nav-item" data-view="alerts" onclick="switchView('alerts')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+        Alerts
+        <span class="nav-badge" id="alerts-badge" style="display:none">0</span>
+      </a>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-status">
+        <div class="status-dot" id="db-status-dot"></div>
+        <div class="status-text">
+          <strong id="db-status-label">Database</strong>
+          <span id="db-status-sub">checking…</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main ─────────────────────────────────────────────── -->
+  <main class="main">
+
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1 id="page-title">Dashboard</h1>
+        <p id="page-sub">AI Proxy Analytics</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn" onclick="refreshData()">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <div class="db-banner" id="db-banner">
+      ⚠️ Database not connected — set <code>DATABASE_URL</code> to enable request logging and analytics.
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" data-view="overview" onclick="switchView('overview')">Overview</button>
+      <button class="tab" data-view="logs" onclick="switchView('logs')">Live Logs</button>
+      <button class="tab" data-view="guardrails" onclick="switchView('guardrails')">Guardrails</button>
+      <button class="tab" data-view="keys" onclick="switchView('keys')">API Keys</button>
+      <button class="tab" data-view="alerts" onclick="switchView('alerts')">Alerts</button>
+    </div>
+
+    <!-- ── Overview view ─────────────────────────────────── -->
+    <div id="view-overview" class="view active">
+      <div class="content">
+
+        <!-- Month selector bar -->
+        <div class="month-bar" id="month-bar">
+          <label class="month-bar-label" for="month-select">Viewing month:</label>
+          <select class="period-select" id="month-select" onchange="onMonthChange()"></select>
+          <span class="month-bar-hint" id="month-bar-hint"></span>
+        </div>
+
+        <!-- Stat cards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-card-label">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+              Requests
+            </div>
+            <div class="stat-card-value" id="s-requests">—</div>
+            <div class="stat-card-sub"><span id="s-requests-week"></span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-card-label">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              Characters
+            </div>
+            <div class="stat-card-value" id="s-chars">—</div>
+            <div class="stat-card-sub"><span id="s-chars-tokens"></span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-card-label">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Est. Cost
+            </div>
+            <div class="stat-card-value" id="s-cost">—</div>
+            <div class="stat-card-sub"><span id="s-cost-month"></span></div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-card-label">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Avg Latency
+            </div>
+            <div class="stat-card-value" id="s-latency">—</div>
+            <div class="stat-card-sub"><span id="s-latency-sub">today (200 OK)</span></div>
+          </div>
+
+          <div class="stat-card stat-card-guardrail">
+            <div class="stat-card-label">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              Guardrail Hits
+            </div>
+            <div class="stat-card-value" id="s-violations">—</div>
+            <div class="stat-card-sub"><span id="s-violations-sub"></span></div>
+          </div>
+        </div>
+
+        <!-- Charts row -->
+        <div class="charts-row">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Requests Over Time</div>
+                <div class="card-sub" id="chart-range-label"></div>
+              </div>
+            </div>
+            <div class="chart-wrap" id="chart-timeseries-wrap">
+              <canvas id="chart-timeseries"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">By Provider</div>
+                <div class="card-sub" id="provider-range-label"></div>
+              </div>
+            </div>
+            <div class="chart-wrap" id="chart-provider-wrap">
+              <canvas id="chart-provider"></canvas>
+            </div>
+            <div class="provider-list" id="provider-list" style="margin-top:16px"></div>
+          </div>
+        </div>
+
+        <!-- Recent requests table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">Recent Requests</div>
+            <button class="btn" onclick="switchView('logs')">See All</button>
+          </div>
+          <div id="recent-table-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-overview -->
+
+    <!-- ── Logs view ──────────────────────────────────────── -->
+    <div id="view-logs" class="view">
+      <div class="content">
+
+        <div class="filters-bar">
+          <span class="filter-label">Filter:</span>
+          <select class="filter-select" id="filter-provider" onchange="onLogsFilterChange()">
+            <option value="">All providers</option>
+            <option value="claude-cli">Claude CLI</option>
+            <option value="gemini-cli">Gemini CLI</option>
+            <option value="gemini-cli-fallback">Gemini (fallback)</option>
+            <option value="github-vision">GitHub Vision</option>
+          </select>
+          <select class="filter-select" id="filter-status" onchange="onLogsFilterChange()">
+            <option value="">All statuses</option>
+            <option value="200">200 OK</option>
+            <option value="400">400 Blocked</option>
+            <option value="429">429 Rate Limited</option>
+            <option value="502">502 Backend Error</option>
+          </select>
+          <select class="filter-select" id="filter-limit" onchange="onLogsFilterChange()">
+            <option value="50">Last 50</option>
+            <option value="100">Last 100</option>
+            <option value="200">Last 200</option>
+          </select>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+            <span id="sse-indicator" style="font-size:12px;color:var(--text-muted)">● Connecting…</span>
+            <button class="btn btn-sm" id="sse-toggle-btn" onclick="toggleSse()">Pause</button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">Request Log</div>
+            <span id="log-count" style="font-size:12px;color:var(--text-muted)"></span>
+          </div>
+          <div id="logs-table-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-logs -->
+
+    <!-- ── Guardrails view ────────────────────────────────── -->
+    <div id="view-guardrails" class="view">
+      <div class="content">
+
+        <!-- Sub-tabs -->
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-subtab="rules" onclick="switchGuardrailTab('rules')">Rules</button>
+          <button class="sub-tab" data-subtab="violations" onclick="switchGuardrailTab('violations')">Violations</button>
+          <button class="sub-tab" data-subtab="gr-stats" onclick="switchGuardrailTab('gr-stats')">Stats</button>
+        </div>
+
+        <!-- ── Rules sub-tab ── -->
+        <div id="gr-tab-rules" class="gr-tab active">
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <div class="table-card-title">Guardrail Rules</div>
+            <button class="btn btn-primary" onclick="openRuleForm()">+ New Rule</button>
+          </div>
+
+          <!-- Create / Edit form -->
+          <div id="rule-form-wrap" style="display:none">
+            <div class="card" style="margin-bottom:16px">
+              <div class="card-header">
+                <div class="card-title" id="rule-form-title">New Rule</div>
+                <button class="btn" onclick="closeRuleForm()">Cancel</button>
+              </div>
+              <div class="rule-form-grid">
+                <div class="form-group">
+                  <label>Name</label>
+                  <input type="text" id="rf-name" class="form-input" placeholder="e.g. Internal API Keys" />
+                </div>
+                <div class="form-group">
+                  <label>Category</label>
+                  <select id="rf-category" class="form-select">
+                    <option value="secret">Secret</option>
+                    <option value="pii">PII</option>
+                    <option value="custom_regex">Custom Regex</option>
+                    <option value="injection">Injection (LLM)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Action</label>
+                  <select id="rf-action" class="form-select">
+                    <option value="redact">Redact</option>
+                    <option value="block">Block</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Severity</label>
+                  <select id="rf-severity" class="form-select">
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Priority <span style="font-weight:400;color:var(--text-muted)">(lower = runs first)</span></label>
+                  <input type="number" id="rf-priority" class="form-input" value="100" min="1" max="999" />
+                </div>
+                <div class="form-group">
+                  <label>Replacement text</label>
+                  <input type="text" id="rf-replacement" class="form-input" value="[REDACTED]" />
+                </div>
+                <div class="form-group form-group-full">
+                  <label>Regex Pattern <span style="font-weight:400;color:var(--text-muted)">(leave blank for injection rules)</span></label>
+                  <input type="text" id="rf-pattern" class="form-input mono" placeholder="e.g. AKIA[0-9A-Z]{16}" />
+                </div>
+                <div class="form-group form-group-full">
+                  <label>Description</label>
+                  <input type="text" id="rf-description" class="form-input" placeholder="Optional — shown in the rules table" />
+                </div>
+                <div class="form-group form-group-full" id="rf-test-panel">
+                  <label>Test Pattern</label>
+                  <div style="display:flex;gap:8px;align-items:flex-start">
+                    <textarea id="rf-test-input" class="form-textarea" rows="3" placeholder="Paste sample text here…"></textarea>
+                    <button class="btn" onclick="testCurrentPattern()">Test</button>
+                  </div>
+                  <div id="rf-test-result" style="margin-top:8px;font-size:12px"></div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+                <button class="btn btn-primary" onclick="submitRuleForm()">Save Rule</button>
+                <button class="btn" onclick="closeRuleForm()">Cancel</button>
+                <span id="rule-form-error" style="margin-left:8px;font-size:12px;color:var(--red);align-self:center"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div id="rules-table-wrap">
+              <div class="empty-state">Loading…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Violations sub-tab ── -->
+        <div id="gr-tab-violations" class="gr-tab">
+          <div class="filters-bar" style="margin-bottom:16px">
+            <span class="filter-label">Filter:</span>
+            <select class="filter-select" id="viol-severity" onchange="loadViolations()">
+              <option value="">All severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <select class="filter-select" id="viol-limit" onchange="loadViolations()">
+              <option value="50">Last 50</option>
+              <option value="100">Last 100</option>
+              <option value="200">Last 200</option>
+            </select>
+          </div>
+
+          <div class="table-card">
+            <div class="table-card-header">
+              <div class="table-card-title">Violation Log</div>
+              <span id="viol-count" style="font-size:12px;color:var(--text-muted)"></span>
+            </div>
+            <div id="violations-table-wrap">
+              <div class="empty-state">Loading…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Stats sub-tab ── -->
+        <div id="gr-tab-gr-stats" class="gr-tab">
+          <div class="stats-grid" style="margin-bottom:16px">
+            <div class="stat-card">
+              <div class="stat-card-label">Violations Today</div>
+              <div class="stat-card-value" id="gs-today-total">—</div>
+              <div class="stat-card-sub"><span id="gs-today-sub"></span></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-label">Blocked Today</div>
+              <div class="stat-card-value" id="gs-today-blocked">—</div>
+              <div class="stat-card-sub"><span style="color:var(--text-muted);font-size:12px">requests rejected</span></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-label">Redacted Today</div>
+              <div class="stat-card-value" id="gs-today-redacted">—</div>
+              <div class="stat-card-sub"><span style="color:var(--text-muted);font-size:12px">secrets scrubbed</span></div>
+            </div>
+          </div>
+
+          <div class="charts-row">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Daily Violations (30d)</div></div>
+              <div class="chart-wrap"><canvas id="chart-violations-trend"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title">By Category</div></div>
+              <div class="chart-wrap"><canvas id="chart-violations-category"></canvas></div>
+            </div>
+          </div>
+
+          <div class="table-card" style="margin-top:16px">
+            <div class="table-card-header"><div class="table-card-title">Violations per Rule (30d)</div></div>
+            <div id="gr-stats-rules-wrap"><div class="empty-state">Loading…</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-guardrails -->
+
+    <!-- ── Keys view ──────────────────────────────────────── -->
+    <div id="view-keys" class="view">
+      <div class="content">
+
+        <!-- Create / Edit form -->
+        <div id="key-form-wrap" style="display:none">
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header">
+              <div class="card-title" id="key-form-title">New API Key</div>
+              <button class="btn" onclick="closeKeyForm()">Cancel</button>
+            </div>
+            <div class="rule-form-grid">
+              <div class="form-group">
+                <label>Name</label>
+                <input type="text" id="kf-name" class="form-input" placeholder="e.g. Alice — Frontend" />
+              </div>
+              <div class="form-group">
+                <label>Role</label>
+                <select id="kf-role" class="form-select">
+                  <option value="user">User</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Daily char limit <span style="font-weight:400;color:var(--text-muted)">(blank = unlimited)</span></label>
+                <input type="number" id="kf-daily" class="form-input" placeholder="e.g. 5000000" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Monthly char limit <span style="font-weight:400;color:var(--text-muted)">(blank = unlimited)</span></label>
+                <input type="number" id="kf-monthly" class="form-input" placeholder="e.g. 100000000" min="0" />
+              </div>
+              <div class="form-group form-group-full">
+                <label>Allowed Providers</label>
+                <div style="display:flex;gap:12px;margin-top:4px">
+                  <label style="display:flex;align-items:center;gap:6px;font-weight:400">
+                    <input type="checkbox" id="kf-p-claude" checked /> Claude
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-weight:400">
+                    <input type="checkbox" id="kf-p-gemini" checked /> Gemini
+                  </label>
+                  <label style="display:flex;align-items:center;gap:6px;font-weight:400">
+                    <input type="checkbox" id="kf-p-vision" checked /> Vision
+                  </label>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Expires at <span style="font-weight:400;color:var(--text-muted)">(blank = never)</span></label>
+                <input type="datetime-local" id="kf-expires" class="form-input" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+              <button class="btn btn-primary" onclick="submitKeyForm()">Save Key</button>
+              <button class="btn" onclick="closeKeyForm()">Cancel</button>
+              <span id="key-form-error" style="margin-left:8px;font-size:12px;color:var(--red);align-self:center"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Keys table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">API Keys</div>
+            <button class="btn btn-primary" onclick="openKeyForm()">+ New Key</button>
+          </div>
+          <div id="keys-table-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-keys -->
+
+    <!-- ── Alerts view ────────────────────────────────────── -->
+    <div id="view-alerts" class="view">
+      <div class="content">
+
+        <!-- Create form -->
+        <div id="alert-form-wrap" style="display:none">
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header">
+              <div class="card-title" id="alert-form-title">New Alert Rule</div>
+              <button class="btn" onclick="closeAlertForm()">Cancel</button>
+            </div>
+            <div class="rule-form-grid">
+              <div class="form-group">
+                <label>Key <span style="font-weight:400;color:var(--text-muted)">(blank = global)</span></label>
+                <select id="af-key" class="form-select">
+                  <option value="">— Global (all keys) —</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Limit type</label>
+                <select id="af-limit-type" class="form-select">
+                  <option value="daily">Daily</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Threshold %</label>
+                <input type="number" id="af-threshold" class="form-input" value="80" min="1" max="100" />
+              </div>
+              <div class="form-group">
+                <label>Cooldown (minutes)</label>
+                <input type="number" id="af-cooldown" class="form-input" value="60" min="1" />
+              </div>
+              <div class="form-group">
+                <label>Notify method</label>
+                <select id="af-method" class="form-select">
+                  <option value="dashboard">Dashboard</option>
+                  <option value="webhook">Webhook</option>
+                  <option value="both">Both</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Webhook URL <span style="font-weight:400;color:var(--text-muted)">(optional)</span></label>
+                <input type="url" id="af-webhook" class="form-input" placeholder="https://…" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+              <button class="btn btn-primary" onclick="submitAlertForm()">Save Alert</button>
+              <button class="btn" onclick="closeAlertForm()">Cancel</button>
+              <span id="alert-form-error" style="margin-left:8px;font-size:12px;color:var(--red);align-self:center"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">Alert Rules</div>
+            <button class="btn btn-primary" onclick="openAlertForm()">+ New Alert</button>
+          </div>
+          <div id="alerts-table-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-alerts -->
+
+  </main>
+</div>
+
+<!-- Key secret modal (shown once after create/regenerate) -->
+<div id="key-secret-modal" style="display:none">
+  <div class="modal-backdrop" onclick="closeKeyModal()"></div>
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">API Key Created</div>
+      <button class="btn" onclick="closeKeyModal()">✕</button>
+    </div>
+    <div class="key-warning">⚠️ Copy this key now — it will never be shown again.</div>
+    <div class="key-reveal-box" id="key-reveal-text"></div>
+    <button class="btn btn-primary copy-btn" id="key-copy-btn" onclick="copyKeyToClipboard()">Copy to Clipboard</button>
+    <div style="margin-top:12px;font-size:12px;color:var(--text-muted)">
+      Use as: <code>Authorization: Bearer &lt;key&gt;</code>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<script src="/dashboard/static/app.js"></script>
+</body>
+</html>

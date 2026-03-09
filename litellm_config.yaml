@@ -1,0 +1,51 @@
+model_list:
+  # ── GitHub Models (OpenAI-compatible, uses GITHUB_TOKEN) ──────────────────
+  # Text / reasoning
+  - model_name: gpt-4.1
+    litellm_params:
+      model: github/gpt-4.1
+      api_key: os.environ/GITHUB_TOKEN
+
+  - model_name: gpt-4.1-mini
+    litellm_params:
+      model: github/gpt-4.1-mini
+      api_key: os.environ/GITHUB_TOKEN
+
+  - model_name: gpt-4o
+    litellm_params:
+      model: github/gpt-4o
+      api_key: os.environ/GITHUB_TOKEN
+
+  # Vision (multi-image support confirmed)
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: github/gpt-4o-mini
+      api_key: os.environ/GITHUB_TOKEN
+
+  # ── Claude (needs ANTHROPIC_API_KEY — comment out if using CLI only) ──────
+  # - model_name: claude
+  #   litellm_params:
+  #     model: anthropic/claude-sonnet-4-6
+  #     api_key: os.environ/ANTHROPIC_API_KEY
+
+  # ── Gemini (needs GEMINI_API_KEY — comment out if using CLI only) ─────────
+  # - model_name: gemini
+  #   litellm_params:
+  #     model: gemini/gemini-2.5-pro
+  #     api_key: os.environ/GEMINI_API_KEY
+
+  # ── auto: tries gpt-4.1, falls back to gpt-4.1-mini ─────────────────────
+  - model_name: auto
+    litellm_params:
+      model: github/gpt-4.1
+      api_key: os.environ/GITHUB_TOKEN
+
+router_settings:
+  default_fallbacks: ["gpt-4.1-mini"]
+  num_retries: 2
+  retry_after: 3
+  allowed_fails: 2
+
+general_settings:
+  disable_spend_logs: true
+  disable_reset_budget: true
