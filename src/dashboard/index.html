@@ -49,6 +49,10 @@
         Alerts
         <span class="nav-badge" id="alerts-badge" style="display:none">0</span>
       </a>
+      <a class="nav-item" data-view="knowledge" onclick="switchView('knowledge')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7C5 4 4 5 4 7zm4 0h8M8 11h8M8 15h5"/></svg>
+        Knowledge Base
+      </a>
     </div>
 
     <div class="sidebar-footer">
@@ -89,6 +93,7 @@
       <button class="tab" data-view="guardrails" onclick="switchView('guardrails')">Guardrails</button>
       <button class="tab" data-view="keys" onclick="switchView('keys')">API Keys</button>
       <button class="tab" data-view="alerts" onclick="switchView('alerts')">Alerts</button>
+      <button class="tab" data-view="knowledge" onclick="switchView('knowledge')">Knowledge Base</button>
     </div>
 
     <!-- ── Overview view ─────────────────────────────────── -->
@@ -540,6 +545,60 @@
 
       </div>
     </div><!-- /view-alerts -->
+
+    <!-- ── Knowledge Base view ────────────────────────────── -->
+    <div id="view-knowledge" class="view">
+      <div class="content">
+
+        <div class="db-banner" id="kb-disabled-banner" style="display:none">
+          Embeddings disabled. Set <code>EMBED_ENABLED=true</code> and rebuild the container.
+        </div>
+
+        <!-- Stat cards -->
+        <div class="stats-grid" id="kb-stats-grid">
+          <div class="stat-card">
+            <div class="stat-card-label">Total Chunks</div>
+            <div class="stat-card-value" id="kb-total-chunks">—</div>
+            <div class="stat-card-sub"><span style="color:var(--text-muted);font-size:12px">indexed vectors</span></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-label">Model</div>
+            <div class="stat-card-value" id="kb-model-status">—</div>
+            <div class="stat-card-sub"><span style="color:var(--text-muted);font-size:12px">all-MiniLM-L6-v2 · 384-dim</span></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-label">Indexed Dirs</div>
+            <div class="stat-card-value" id="kb-dirs-count">—</div>
+            <div class="stat-card-sub"><span id="kb-dirs-list" style="color:var(--text-muted);font-size:11px;word-break:break-all"></span></div>
+          </div>
+        </div>
+
+        <!-- Collections table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">Collections</div>
+            <button class="btn" onclick="kbReindex()">Re-index All</button>
+          </div>
+          <div id="kb-collections-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+        <!-- Search -->
+        <div class="card" style="margin-top:16px">
+          <div class="card-header">
+            <div class="card-title">Search Knowledge Base</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+            <input type="text" id="kb-search-input" class="form-input" placeholder="e.g. how does authentication work" style="flex:1" />
+            <input type="number" id="kb-search-k" class="form-input" value="5" min="1" max="20" style="width:64px" title="Max results" />
+            <button class="btn btn-primary" onclick="kbSearch()">Search</button>
+          </div>
+          <div id="kb-search-results"></div>
+        </div>
+
+      </div>
+    </div><!-- /view-knowledge -->
 
   </main>
 </div>

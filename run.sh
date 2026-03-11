@@ -33,7 +33,7 @@ $(sed -e "s|~|$HOME|g" pod.yaml)
 EOF
 
 echo "Building ai-gateway image..."
-podman build -t ai-gateway:latest -f Containerfile .
+BUILDAH_FORMAT=docker podman build --layers -t ai-gateway:latest -f Containerfile .
 
 echo "Starting ai-gateway pod..."
 podman play kube "$MANIFEST_TMP"

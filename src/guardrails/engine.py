@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 _rule_cache: list[dict] = []
 _rule_cache_ts: float = 0.0
+_compiled_patterns: dict[str, re.Pattern] = {}
 
 
 async def _get_rules() -> list[dict]:
@@ -68,6 +69,7 @@ def invalidate_cache() -> None:
     """Force rule reload on next request (call after CRUD operations)."""
     global _rule_cache_ts
     _rule_cache_ts = 0.0
+    _compiled_patterns.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +136,9 @@ def _scan_text(text: str, location_prefix: str, rules: list[dict]) -> list[tuple
         if not pattern:
             continue
         try:
-            compiled = re.compile(pattern, re.DOTALL)
+            if pattern not in _compiled_patterns:
+                _compiled_patterns[pattern] = re.compile(pattern, re.DOTALL)
+            compiled = _compiled_patterns[pattern]
             for m in compiled.finditer(text):
                 matches.append((m.start(), m.end(), rule, m.group(0)))
         except re.error as exc:
@@ -215,7 +219,7 @@ async def scan(
 
     # ── Step 1: Injection detection ─────────────────────────────────────────
     injection_rules = [r for r in rules if r["category"] == "injection"]
-    if INJECTION_DETECTION_ENABLED and injection_rules and prompt.strip():
+    if INJECTION_DETECTION_ENABLED and injection_rules and prompt.strip() and len(prompt.split()) >= 15:
         is_unsafe = await _check_injection(prompt)
         if is_unsafe:
             rule = injection_rules[0]

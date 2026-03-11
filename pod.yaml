@@ -57,11 +57,33 @@ spec:
           value: "9000"
         - name: DATABASE_URL
           value: "postgresql://gateway:gateway@host.containers.internal:5432/gateway"
+        - name: EMBED_ENABLED
+          value: "true"
+        - name: EMBED_MODEL_DIR
+          value: "/app/models/embeddings"
+        - name: EMBED_DATA_DIR
+          value: "/app/data/embeddings"
+        - name: EMBED_DIRS
+          value: "/app,/lease-search-agent"
+        - name: EMBED_CHUNK_SIZE
+          value: "512"
+        - name: EMBED_CHUNK_OVERLAP
+          value: "64"
+        - name: EMBED_TOP_K
+          value: "5"
+        - name: EMBED_RAG_ENABLED
+          value: "true"
+        - name: EMBED_MIN_SIMILARITY
+          value: "0.3"
+        - name: EMBED_COLLECTION
+          value: "gateway_kb"
       volumeMounts:
         - mountPath: /root/.claude
           name: claude-auth
         - mountPath: /root/.gemini
           name: gemini-auth
+        - mountPath: /lease-search-agent
+          name: lease-search-agent
 
   volumes:
     - name: claude-auth
@@ -71,4 +93,8 @@ spec:
     - name: gemini-auth
       hostPath:
         path: ~/.gemini
+        type: Directory
+    - name: lease-search-agent
+      hostPath:
+        path: ~/lease-search-agent
         type: Directory

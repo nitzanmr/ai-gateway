@@ -82,3 +82,15 @@ COST_RATES: dict[str, dict[str, float]] = {
     "gemini-cli-3pro":   {"input": 0.00125, "output": 0.005},
     "anthropic-passthrough": {"input": 0.003, "output": 0.015},
 }
+
+# Embeddings / RAG
+EMBED_ENABLED        = os.environ.get("EMBED_ENABLED", "false").lower() == "true"
+EMBED_MODEL_DIR      = os.environ.get("EMBED_MODEL_DIR", "/app/models/embeddings")
+EMBED_DATA_DIR       = os.environ.get("EMBED_DATA_DIR", "/app/data/embeddings")
+EMBED_DIRS           = [d.strip() for d in os.environ.get("EMBED_DIRS", "").split(",") if d.strip()]
+EMBED_CHUNK_SIZE     = int(os.environ.get("EMBED_CHUNK_SIZE", "512"))
+EMBED_CHUNK_OVERLAP  = int(os.environ.get("EMBED_CHUNK_OVERLAP", "64"))
+EMBED_TOP_K          = int(os.environ.get("EMBED_TOP_K", "5"))
+EMBED_RAG_ENABLED    = os.environ.get("EMBED_RAG_ENABLED", "true").lower() == "true"
+EMBED_MIN_SIMILARITY = float(os.environ.get("EMBED_MIN_SIMILARITY", "0.3"))
+EMBED_COLLECTION     = os.environ.get("EMBED_COLLECTION", "gateway_kb")

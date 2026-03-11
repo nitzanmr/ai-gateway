@@ -61,6 +61,7 @@ function switchView(name) {
     guardrails: ['Guardrails',  'Content policy rules & violations'],
     keys:       ['API Keys',    'Proxy key management & authentication'],
     alerts:     ['Alerts',      'Usage threshold alert rules'],
+    knowledge:  ['Knowledge Base', 'Vector search & RAG context management'],
   };
   const [title, sub] = titles[name] || ['Dashboard', ''];
   document.getElementById('page-title').textContent = title;
@@ -70,6 +71,7 @@ function switchView(name) {
   if (name === 'guardrails') loadGuardrailsView();
   if (name === 'keys')       loadKeys();
   if (name === 'alerts')     loadAlerts();
+  if (name === 'knowledge')  loadKnowledgeBase();
 }
 
 function switchGuardrailTab(tab) {
@@ -1257,6 +1259,123 @@ function escHtml(s) {
 async function refreshData() {
   await checkDbStatus();
   await loadOverview(selectedMonth);
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge Base view
+// ---------------------------------------------------------------------------
+async function loadKnowledgeBase() {
+  document.getElementById('kb-disabled-banner').style.display = 'none';
+  document.getElementById('kb-total-chunks').textContent = '…';
+  document.getElementById('kb-model-status').textContent = '…';
+  document.getElementById('kb-dirs-count').textContent = '…';
+  document.getElementById('kb-collections-wrap').innerHTML = '<div class="empty-state">Loading…</div>';
+
+  let status;
+  try {
+    status = await apiFetch('/knowledge/status');
+  } catch {
+    document.getElementById('kb-disabled-banner').style.display = '';
+    document.getElementById('kb-disabled-banner').textContent = 'Could not reach /knowledge/status — embeddings may not be enabled.';
+    document.getElementById('kb-total-chunks').textContent = '—';
+    document.getElementById('kb-model-status').textContent = '—';
+    document.getElementById('kb-dirs-count').textContent = '—';
+    return;
+  }
+
+  if (!status.enabled) {
+    document.getElementById('kb-disabled-banner').style.display = '';
+  }
+
+  document.getElementById('kb-total-chunks').textContent = status.total_chunks != null ? fmtNum(status.total_chunks) : '—';
+  document.getElementById('kb-model-status').textContent = status.model_loaded ? 'Loaded' : 'Not loaded';
+  const dirs = status.embed_dirs || [];
+  document.getElementById('kb-dirs-count').textContent = dirs.length;
+  document.getElementById('kb-dirs-list').textContent = dirs.join(', ') || 'none';
+
+  // Collections
+  let colData;
+  try {
+    colData = await apiFetch('/knowledge/collections');
+  } catch {
+    document.getElementById('kb-collections-wrap').innerHTML = '<div class="empty-state">Could not load collections.</div>';
+    return;
+  }
+  const cols = colData.collections || [];
+  if (!cols.length) {
+    document.getElementById('kb-collections-wrap').innerHTML = '<div class="empty-state">No collections indexed yet.</div>';
+    return;
+  }
+  const rows = cols.map(c => `
+    <tr>
+      <td>${escHtml(c.name)}</td>
+      <td>${fmtNum(c.count)}</td>
+      <td>${c.last_indexed ? new Date(c.last_indexed).toLocaleString() : '—'}</td>
+    </tr>
+  `).join('');
+  document.getElementById('kb-collections-wrap').innerHTML = `
+    <table class="table">
+      <thead><tr><th>Collection</th><th>Chunks</th><th>Last Indexed</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+async function kbReindex() {
+  try {
+    await apiFetch('/knowledge/reindex', {method: 'POST'});
+    showToast('Re-indexing started in the background…');
+    setTimeout(loadKnowledgeBase, 3000);
+  } catch (e) {
+    showToast('Re-index failed: ' + e.message, true);
+  }
+}
+
+async function kbSearch() {
+  const query = document.getElementById('kb-search-input').value.trim();
+  const k = parseInt(document.getElementById('kb-search-k').value) || 5;
+  if (!query) return;
+  document.getElementById('kb-search-results').innerHTML = '<div class="empty-state">Searching…</div>';
+  try {
+    const data = await apiFetch('/knowledge/search', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({query, n_results: k}),
+    });
+    renderKbResults(data.results || []);
+  } catch (e) {
+    document.getElementById('kb-search-results').innerHTML = `<div class="empty-state" style="color:var(--red)">Search failed: ${escHtml(e.message)}</div>`;
+  }
+}
+
+function renderKbResults(chunks) {
+  if (!chunks.length) {
+    document.getElementById('kb-search-results').innerHTML = '<div class="empty-state">No results found.</div>';
+    return;
+  }
+  const html = chunks.map((c, i) => {
+    const dist = typeof c.distance === 'number' ? c.distance.toFixed(3) : '—';
+    const sim = typeof c.distance === 'number' ? (1 - c.distance).toFixed(2) : '—';
+    const simColor = c.distance < 0.3 ? 'var(--green)' : c.distance < 0.5 ? 'var(--yellow)' : 'var(--red)';
+    const meta = c.metadata || {};
+    const source = escHtml(meta.source || 'unknown');
+    const ctype = meta.type ? ` · ${escHtml(meta.type)}` : '';
+    const lang = meta.language ? `/${escHtml(meta.language)}` : '';
+    const heading = meta.heading ? ` · ${escHtml(meta.heading)}` : '';
+    const doc = escHtml((c.document || '').slice(0, 400));
+    return `<div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:12px;font-weight:600;color:var(--text-muted)">${source}${ctype}${lang}${heading}</span>
+        <span style="font-size:11px;padding:2px 8px;border-radius:99px;background:${simColor}20;color:${simColor};font-weight:600">sim ${sim}</span>
+      </div>
+      <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;margin:0;color:var(--text)">${doc}${(c.document||'').length > 400 ? '…' : ''}</pre>
+    </div>`;
+  }).join('');
+  document.getElementById('kb-search-results').innerHTML = html;
+}
+
+function showToast(msg, isError = false) {
+  // Reuse existing pattern — log to console and show brief alert if no toast element
+  console.log('[toast]', msg);
 }
 
 // ---------------------------------------------------------------------------

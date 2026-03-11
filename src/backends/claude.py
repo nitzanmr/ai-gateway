@@ -14,7 +14,7 @@ _STRIP_ENV_VARS = {"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY"}
 
 # Cap concurrent claude CLI subprocesses — spawning too many at once causes
 # the container to OOM-kill them (exit -9 / timeout).
-_CLI_SEMAPHORE = asyncio.Semaphore(3)
+_CLI_SEMAPHORE = asyncio.Semaphore(8)
 
 
 def _subprocess_env() -> dict:
@@ -23,19 +23,24 @@ def _subprocess_env() -> dict:
 
 
 async def call_claude(system: str, prompt: str, model: str = CLAUDE_MODEL) -> str:
-    cmd = [CLAUDE_BIN, "--model", model, "--output-format", "text", "-p", prompt]
-    if system:
-        cmd += ["--system-prompt", system]
-    logger.info("[claude] model=%s prompt_len=%d", model, len(prompt))
+    # Pass content via stdin to avoid OS ARG_MAX (~2MB) with large RAG-injected prompts.
+    # `claude --print` reads from stdin when no positional prompt argument is given.
+    full_input = f"{system}\n\n{prompt}" if system else prompt
+    cmd = [CLAUDE_BIN, "--model", model, "--output-format", "text", "--print"]
+    logger.info("[claude] model=%s prompt_len=%d", model, len(full_input))
     async with _CLI_SEMAPHORE:
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
+                stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env=_subprocess_env(),
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
+            stdout, stderr = await asyncio.wait_for(
+                proc.communicate(input=full_input.encode()),
+                timeout=120.0,
+            )
         except asyncio.TimeoutError:
             raise RuntimeError("claude CLI timed out (120s)")
         except FileNotFoundError:

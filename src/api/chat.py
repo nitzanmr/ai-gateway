@@ -26,6 +26,8 @@ from src.config import (
     GITHUB_MODELS,
     COST_RATES,
     REQUIRE_AUTH,
+    EMBED_ENABLED,
+    EMBED_RAG_ENABLED,
 )
 from src.db.pool import get_pool
 from src.guardrails import engine as guardrails
@@ -33,6 +35,10 @@ from src.auth import validate_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# ── Usage limit cache ─────────────────────────────────────────────────────────
+_usage_cache: dict[str, tuple[int, int, float]] = {}  # key_id → (daily, monthly, expires_ts)
+_USAGE_CACHE_TTL = 60.0
 
 _KNOWN_PROVIDERS = {
     'claude-cli', 'gemini-cli', 'gemini-cli-fallback', 'github-vision',
@@ -330,6 +336,39 @@ def _compute_cost(
 
 
 # ---------------------------------------------------------------------------
+# Parallel pre-LLM helpers
+# ---------------------------------------------------------------------------
+
+async def _noop():
+    return None
+
+
+async def _do_rag(messages: list) -> "list[dict] | None":
+    """Retrieve RAG chunks for the last user message. Returns None if disabled/failed."""
+    if not (EMBED_ENABLED and EMBED_RAG_ENABLED):
+        return None
+    try:
+        from src.embeddings.retriever import retrieve
+        rag_query = ""
+        for msg in reversed(messages):
+            if msg.role == "user":
+                if isinstance(msg.content, str):
+                    rag_query = msg.content
+                else:
+                    rag_query = " ".join(
+                        b.get("text", "") for b in (msg.content or [])
+                        if isinstance(b, dict) and b.get("type") == "text"
+                    )
+                break
+        if not rag_query.strip():
+            return None
+        return await retrieve(rag_query)
+    except Exception as exc:
+        logger.warning("[rag] retrieval failed (%s) — proceeding without context", exc)
+        return None
+
+
+# ---------------------------------------------------------------------------
 # Phase 4: Limits enforcement
 # ---------------------------------------------------------------------------
 
@@ -348,22 +387,27 @@ async def _check_limits(key_record, prompt_chars: int) -> Optional[JSONResponse]
     today = now.date()
     month_start = today.replace(day=1)
 
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT
-                COALESCE(SUM(total_prompt_chars + total_response_chars)
-                    FILTER (WHERE date = $2), 0)::bigint AS daily_chars,
-                COALESCE(SUM(total_prompt_chars + total_response_chars)
-                    FILTER (WHERE date >= $3), 0)::bigint AS monthly_chars
-            FROM usage_daily
-            WHERE key_id = $1::uuid
-            """,
-            key_record.id, today, month_start,
-        )
-
-    daily_used   = int(row["daily_chars"])
-    monthly_used = int(row["monthly_chars"])
+    cached = _usage_cache.get(key_record.id)
+    if cached and time.monotonic() < cached[2]:
+        daily_used, monthly_used = cached[0], cached[1]
+    else:
+        _usage_cache.pop(key_record.id, None)
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    COALESCE(SUM(total_prompt_chars + total_response_chars)
+                        FILTER (WHERE date = $2), 0)::bigint AS daily_chars,
+                    COALESCE(SUM(total_prompt_chars + total_response_chars)
+                        FILTER (WHERE date >= $3), 0)::bigint AS monthly_chars
+                FROM usage_daily
+                WHERE key_id = $1::uuid
+                """,
+                key_record.id, today, month_start,
+            )
+        daily_used   = int(row["daily_chars"])
+        monthly_used = int(row["monthly_chars"])
+        _usage_cache[key_record.id] = (daily_used, monthly_used, time.monotonic() + _USAGE_CACHE_TTL)
 
     if key_record.daily_char_limit and (daily_used + prompt_chars) > key_record.daily_char_limit:
         return JSONResponse(
@@ -553,6 +597,7 @@ async def _log_to_db(
                 )
                 # Check and fire alert rules after updating usage
                 await _check_and_fire_alerts(key_id, conn)
+                _usage_cache.pop(key_id, None)  # invalidate so next limit check sees fresh data
 
     except Exception as exc:
         logger.error("DB log failed: %s", exc)
@@ -596,16 +641,25 @@ async def chat_completions(req: ChatRequest, request: Request):
     is_internal  = request.headers.get("X-Gateway-Internal") == "true"
     model        = req.model.lower().strip()
 
-    # ── Auth ────────────────────────────────────────────────────────────────
-    key_record = None
+    # ── Parse messages (CPU, no I/O) ────────────────────────────────────────
     raw_key = _extract_raw_key(request)
-    if raw_key:
-        key_record = await validate_key(raw_key)
-        if key_record is None and REQUIRE_AUTH:
-            return JSONResponse(
-                {"error": {"message": "Invalid or revoked API key.", "type": "auth_error"}},
-                status_code=401,
-            )
+    system, prompt, images = _parse_messages(req.messages)
+    prompt_chars_original = _prompt_chars(system, prompt)
+
+    # ── Parallel: auth + guardrails + RAG ────────────────────────────────────
+    key_record, guardrail_result, rag_chunks = await asyncio.gather(
+        validate_key(raw_key) if raw_key else _noop(),
+        guardrails.scan(system, prompt, is_internal=is_internal),
+        _do_rag(req.messages),
+    )
+    system_clean, prompt_clean, violations, blocked = guardrail_result
+
+    # ── Auth checks ───────────────────────────────────────────────────────────
+    if raw_key and key_record is None and REQUIRE_AUTH:
+        return JSONResponse(
+            {"error": {"message": "Invalid or revoked API key.", "type": "auth_error"}},
+            status_code=401,
+        )
 
     if REQUIRE_AUTH and key_record is None and not is_internal:
         return JSONResponse(
@@ -614,14 +668,11 @@ async def chat_completions(req: ChatRequest, request: Request):
             status_code=401,
         )
 
-    system, prompt, images = _parse_messages(req.messages)
-    prompt_chars_original = _prompt_chars(system, prompt)
-
-    # Provider access check (after parsing so we have images list)
+    # ── Provider access check ─────────────────────────────────────────────────
     if key_record:
         _check_provider_access(model, images, key_record.allowed_providers)
 
-    # ── Limits check ────────────────────────────────────────────────────────
+    # ── Limits check ─────────────────────────────────────────────────────────
     if key_record and not is_internal:
         limit_resp = await _check_limits(key_record, prompt_chars_original)
         if limit_resp:
@@ -636,16 +687,10 @@ async def chat_completions(req: ChatRequest, request: Request):
             ))
             return limit_resp
 
-    # ── Guardrails ──────────────────────────────────────────────────────────
-    guardrail_actions    = 0
+    # ── Guardrails result ─────────────────────────────────────────────────────
+    guardrail_actions    = len(violations)
     blocked_by_guardrail = False
-    violation_dicts: list[dict] = []
-
-    system_clean, prompt_clean, violations, blocked = await guardrails.scan(
-        system, prompt, is_internal=is_internal
-    )
-    guardrail_actions = len(violations)
-    violation_dicts   = [v.to_dict() for v in violations]
+    violation_dicts      = [v.to_dict() for v in violations]
 
     if blocked:
         blocked_by_guardrail = True
@@ -670,6 +715,14 @@ async def chat_completions(req: ChatRequest, request: Request):
     system = system_clean
     prompt = prompt_clean
     prompt_chars = _prompt_chars(system, prompt)
+
+    # ── Apply RAG chunks (retrieved in parallel above) ───────────────────────
+    if rag_chunks:
+        from src.embeddings.retriever import format_rag_context
+        rag_block = format_rag_context(rag_chunks)
+        system = rag_block + ("\n\n" + system if system else "")
+        prompt_chars = _prompt_chars(system, prompt)
+        logger.debug("[rag] injected %d chunks (%d chars)", len(rag_chunks), len(rag_block))
 
     # ── Backend routing ─────────────────────────────────────────────────────
     text: str | None = ""
