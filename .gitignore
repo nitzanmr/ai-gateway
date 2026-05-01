@@ -49,3 +49,9 @@ Thumbs.db
 
 # Podman / Kubernetes generated
 *-manifest-*.yaml
+
+# claude-for-engineers
+.claude/context/run-log/*.md
+.gemini
+prds/
+agents

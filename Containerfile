@@ -39,6 +39,7 @@ RUN mkdir -p /app/data/embeddings
 
 COPY gateway.py .
 COPY src/ src/
+COPY agents/ agents/
 
 # ~/.claude and ~/.gemini mounted at runtime (OAuth credentials)
 ENV CLAUDE_BIN=claude

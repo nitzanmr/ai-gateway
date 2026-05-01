@@ -27,6 +27,7 @@ class KeyRecord:
     allowed_providers: list[str]
     daily_char_limit: Optional[int]
     monthly_char_limit: Optional[int]
+    claude_account_id: Optional[str] = None          # ← add this
     fetched_at: float = field(default_factory=time.time)
 
 
@@ -100,7 +101,8 @@ async def validate_key(raw_key: str) -> Optional[KeyRecord]:
             row = await conn.fetchrow(
                 """
                 SELECT id::text, name, role, allowed_providers,
-                       daily_char_limit, monthly_char_limit
+                       daily_char_limit, monthly_char_limit,
+                       claude_account_id::text
                 FROM proxy_keys
                 WHERE key_hash = $1
                   AND active = true
@@ -122,6 +124,7 @@ async def validate_key(raw_key: str) -> Optional[KeyRecord]:
         allowed_providers=list(row["allowed_providers"]),
         daily_char_limit=row["daily_char_limit"],
         monthly_char_limit=row["monthly_char_limit"],
+        claude_account_id=row["claude_account_id"],
     )
     _key_cache[h] = record
     return record

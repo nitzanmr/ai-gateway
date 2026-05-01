@@ -149,6 +149,16 @@ def shadow_on(monkeypatch):
 
 
 @pytest.fixture
+def shadow_off_compat(monkeypatch):
+    """Disable shadow mode in the anthropic_compat module scope.
+
+    anthropic_compat imports SHADOW_MODE directly from src.config, so patching
+    the engine module alone is not enough — both must be patched for full effect.
+    """
+    monkeypatch.setattr("src.api.anthropic_compat.SHADOW_MODE", False)
+
+
+@pytest.fixture
 def no_injection(monkeypatch):
     """Disable LLM injection detection so tests don't spawn gemini CLI."""
     import src.guardrails.engine as engine

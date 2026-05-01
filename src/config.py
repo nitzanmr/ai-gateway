@@ -50,9 +50,20 @@ ANTHROPIC_UPSTREAM_URL = os.environ.get("ANTHROPIC_UPSTREAM_URL", "https://api.a
 # Proxy key auth
 KEY_CACHE_TTL_S      = int(os.environ.get("KEY_CACHE_TTL_S", "60"))
 ADMIN_BOOTSTRAP_KEY  = os.environ.get("ADMIN_BOOTSTRAP_KEY", "")
+# Claude account token encryption key (Fernet base64url-encoded 32-byte key)
+# Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+GATEWAY_ENCRYPTION_KEY = os.environ.get("GATEWAY_ENCRYPTION_KEY", "")
+
+# Claude OAuth 2.0 parameters — used for browser-based account connection
+# These match the Claude Code CLI's registered OAuth application.
+# Override if Anthropic changes endpoints or if using a custom OAuth app.
+CLAUDE_OAUTH_CLIENT_ID  = os.environ.get("CLAUDE_OAUTH_CLIENT_ID", "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+CLAUDE_OAUTH_AUTH_URL   = os.environ.get("CLAUDE_OAUTH_AUTH_URL",  "https://claude.ai/oauth/authorize")
+CLAUDE_OAUTH_TOKEN_URL  = os.environ.get("CLAUDE_OAUTH_TOKEN_URL", "https://api.anthropic.com/oauth/token")
+CLAUDE_OAUTH_SCOPES     = os.environ.get("CLAUDE_OAUTH_SCOPES",    "user:inference")
 
 # Guardrails
-SHADOW_MODE                    = os.environ.get("SHADOW_MODE", "true").lower() == "true"
+SHADOW_MODE                    = os.environ.get("SHADOW_MODE", "false").lower() == "true"
 INJECTION_DETECTION_ENABLED    = os.environ.get("INJECTION_DETECTION_ENABLED", "true").lower() == "true"
 INJECTION_DETECTION_BACKEND    = os.environ.get("INJECTION_DETECTION_BACKEND", "gemini")
 INJECTION_DETECTION_TIMEOUT_MS = int(os.environ.get("INJECTION_DETECTION_TIMEOUT_MS", "3000"))
@@ -94,3 +105,11 @@ EMBED_TOP_K          = int(os.environ.get("EMBED_TOP_K", "5"))
 EMBED_RAG_ENABLED    = os.environ.get("EMBED_RAG_ENABLED", "true").lower() == "true"
 EMBED_MIN_SIMILARITY = float(os.environ.get("EMBED_MIN_SIMILARITY", "0.3"))
 EMBED_COLLECTION     = os.environ.get("EMBED_COLLECTION", "gateway_kb")
+
+# Agent system
+AGENT_REPO_URL        = os.environ.get("AGENT_REPO_URL", "")           # git URL or file:// path; empty = no auto-sync
+AGENT_REPO_BRANCH     = os.environ.get("AGENT_REPO_BRANCH", "main")
+AGENT_REPO_LOCAL_PATH = os.environ.get("AGENT_REPO_LOCAL_PATH", "/tmp/agent-repo")
+AGENT_SYNC_INTERVAL_S = int(os.environ.get("AGENT_SYNC_INTERVAL_S", "300"))  # 0 = only on startup
+AGENT_CODE_SANDBOX    = os.environ.get("AGENT_CODE_SANDBOX", "docker")  # docker | subprocess | none
+GITHUB_WEBHOOK_SECRET = os.environ.get("GITHUB_WEBHOOK_SECRET", "")    # HMAC secret for GitHub push webhooks

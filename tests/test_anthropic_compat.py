@@ -297,10 +297,22 @@ class TestMessagesEndpoint:
     # ── Guardrails ─────────────────────────────────────────────────────────────
 
     def test_guardrail_block_returns_400(self, client, no_logging_compat):
-        async def _block(system, prompt, is_internal=False):
-            return system, prompt, [], True  # blocked=True
+        from src.guardrails.engine import ViolationRecord
+        blocked_violation = ViolationRecord(
+            rule_id="1",
+            rule_name="test-block-rule",
+            category="secrets",
+            severity="critical",
+            action_taken="blocked",
+            matched_text="secret",
+            match_location="messages[0]:0-6",
+            replacement_text=None,
+        )
 
-        with patch("src.api.anthropic_compat.guardrails.scan", _block):
+        async def _block(body):
+            return body, [blocked_violation], True  # blocked=True
+
+        with patch("src.api.anthropic_compat._scan_and_redact_body", _block):
             resp = self._post(client)
         assert resp.status_code == 400
         body = resp.json()
@@ -389,3 +401,64 @@ class TestMessagesEndpoint:
         with patch("src.api.anthropic_compat.call_claude", new_callable=AsyncMock, return_value="ok"):
             resp = self._post(client, body=body)
         assert resp.json()["model"] == "claude-sonnet-4-6"
+
+
+# ---------------------------------------------------------------------------
+# Guardrails redaction — end-to-end verification
+# ---------------------------------------------------------------------------
+
+class TestGuardrailsRedactionE2E:
+    """Verify that secrets present in a request never reach the Claude backend.
+
+    Uses inject_rules + shadow_off_compat so _scan_and_redact_body actually
+    applies redactions, then captures what call_claude receives.
+    """
+
+    def test_aws_key_redacted_before_reaching_backend(
+        self, client, inject_rules, shadow_off_compat, no_injection, no_logging_compat
+    ):
+        """An AWS key in the message is replaced with [REDACTED_AWS_KEY] before
+        being forwarded to call_claude — Claude can never echo it back."""
+        body = {
+            "model": "claude",
+            "messages": [
+                {"role": "user", "content": "My key is AKIAIOSFODNN7EXAMPLE, can you help?"}
+            ],
+            "max_tokens": 100,
+        }
+        with patch(
+            "src.api.anthropic_compat.call_claude",
+            new_callable=AsyncMock,
+            return_value="Sure, how can I help?",
+        ) as mock_backend:
+            resp = client.post("/v1/messages", json=body)
+
+        assert resp.status_code == 200
+        # call_claude(system, prompt) — prompt is second positional arg
+        prompt_received = mock_backend.call_args[0][1]
+        assert "AKIAIOSFODNN7EXAMPLE" not in prompt_received, (
+            "Raw AWS key must not reach the backend"
+        )
+        assert "[REDACTED_AWS_KEY]" in prompt_received, (
+            "Redacted placeholder must be present in what Claude receives"
+        )
+
+    def test_clean_request_passes_through_unchanged(
+        self, client, inject_rules, shadow_off_compat, no_injection, no_logging_compat
+    ):
+        """A request with no secrets is forwarded verbatim."""
+        body = {
+            "model": "claude",
+            "messages": [{"role": "user", "content": "What is 2 + 2?"}],
+            "max_tokens": 100,
+        }
+        with patch(
+            "src.api.anthropic_compat.call_claude",
+            new_callable=AsyncMock,
+            return_value="4",
+        ) as mock_backend:
+            resp = client.post("/v1/messages", json=body)
+
+        assert resp.status_code == 200
+        prompt_received = mock_backend.call_args[0][1]
+        assert prompt_received == "What is 2 + 2?"

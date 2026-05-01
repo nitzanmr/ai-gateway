@@ -44,6 +44,10 @@
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
         API Keys
       </a>
+      <a class="nav-item" data-view="accounts" onclick="switchView('accounts')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Accounts
+      </a>
       <a class="nav-item" data-view="alerts" onclick="switchView('alerts')">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
         Alerts
@@ -52,6 +56,11 @@
       <a class="nav-item" data-view="knowledge" onclick="switchView('knowledge')">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7c0-2-1-3-3-3H7C5 4 4 5 4 7zm4 0h8M8 11h8M8 15h5"/></svg>
         Knowledge Base
+      </a>
+      <a class="nav-item" data-view="agents" onclick="switchView('agents')">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714a2.25 2.25 0 01.659 1.591L19.5 14.5M14.25 3.104c.251.023.501.05.75.082M19.5 14.5l-1.5 1.5m-11-1.5l1.5 1.5m0 0l1.5 1.5m-1.5-1.5l-1.5 1.5M12 12a3 3 0 100-6 3 3 0 000 6z"/></svg>
+        Agents
+        <span class="nav-badge" id="agents-badge" style="display:none">0</span>
       </a>
     </div>
 
@@ -94,6 +103,8 @@
       <button class="tab" data-view="keys" onclick="switchView('keys')">API Keys</button>
       <button class="tab" data-view="alerts" onclick="switchView('alerts')">Alerts</button>
       <button class="tab" data-view="knowledge" onclick="switchView('knowledge')">Knowledge Base</button>
+      <button class="tab" data-view="agents" onclick="switchView('agents')">Agents</button>
+      <button class="tab" data-view="accounts" onclick="switchView('accounts')">Accounts</button>
     </div>
 
     <!-- ── Overview view ─────────────────────────────────── -->
@@ -456,6 +467,13 @@
                 <input type="datetime-local" id="kf-expires" class="form-input" />
               </div>
             </div>
+            <div class="form-group" id="key-claude-account-group">
+              <label class="form-label">Claude Account <span style="color:var(--text-secondary);font-weight:400">(optional)</span></label>
+              <select id="key-claude-account" class="form-input">
+                <option value="">— None (use local CLI) —</option>
+              </select>
+              <div class="form-hint">When set, requests using this key will use the stored Claude OAuth token instead of the local CLI.</div>
+            </div>
             <div style="display:flex;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
               <button class="btn btn-primary" onclick="submitKeyForm()">Save Key</button>
               <button class="btn" onclick="closeKeyForm()">Cancel</button>
@@ -477,6 +495,68 @@
 
       </div>
     </div><!-- /view-keys -->
+
+    <!-- ── Accounts view ────────────────────────────────────── -->
+    <div id="view-accounts" class="view">
+      <div class="content">
+
+        <!-- Add / Edit form (inline card, hidden by default) -->
+        <div id="acct-form-wrap" style="display:none">
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header">
+              <div class="card-title">Add Claude Account</div>
+              <button class="btn" onclick="closeAccountForm()">Cancel</button>
+            </div>
+            <div class="rule-form-grid">
+              <div class="form-group form-group-full">
+                <label>Account name</label>
+                <input type="text" id="af-name" class="form-input" placeholder="e.g. work-account" value="Local session" />
+              </div>
+            </div>
+
+            <!-- Method selector -->
+            <div id="acct-method-choose" style="margin-top:12px">
+              <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">Choose how to add this account:</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary" onclick="importLocalSession()">
+                  Import current <code style="font-size:11px">~/.claude</code> session
+                </button>
+                <button class="btn" onclick="showPasteFields()">Paste token manually</button>
+              </div>
+            </div>
+
+            <!-- Paste fields (hidden until selected) -->
+            <div id="acct-paste-fields" style="display:none;margin-top:16px">
+              <div class="form-group">
+                <label>Token</label>
+                <input type="password" id="af-token" class="form-input" placeholder="sk-ant-oat01-…  or  sk-ant-api-…" />
+                <div style="font-size:12px;color:var(--text-muted);margin-top:4px">
+                  Find your token in <code>~/.claude/credentials.json</code> → <code>claudeAiOauth.accessToken</code>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button class="btn btn-primary" onclick="submitPasteToken()">Save</button>
+                <button class="btn" onclick="hidePasteFields()">Back</button>
+              </div>
+            </div>
+
+            <div id="af-error" style="font-size:12px;color:var(--red);margin-top:8px"></div>
+          </div>
+        </div>
+
+        <!-- Accounts table -->
+        <div class="table-card">
+          <div class="table-card-header">
+            <div class="table-card-title">Claude Accounts</div>
+            <button class="btn btn-primary" onclick="openAccountForm()">+ Add Account</button>
+          </div>
+          <div id="accounts-table-wrap">
+            <div class="empty-state">Loading…</div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-accounts -->
 
     <!-- ── Alerts view ────────────────────────────────────── -->
     <div id="view-alerts" class="view">
@@ -600,6 +680,104 @@
       </div>
     </div><!-- /view-knowledge -->
 
+    <!-- ── Agents view ──────────────────────────────────────── -->
+    <div id="view-agents" class="view">
+      <div class="content">
+
+        <!-- Sub-nav tabs -->
+        <div class="tabs" style="margin-bottom:20px">
+          <button class="tab active" id="agent-tab-registry"   onclick="switchAgentTab('registry')">Registry</button>
+          <button class="tab"        id="agent-tab-runs"       onclick="switchAgentTab('runs')">Runs</button>
+          <button class="tab"        id="agent-tab-workspaces" onclick="switchAgentTab('workspaces')">Workspaces</button>
+        </div>
+
+        <!-- Registry tab -->
+        <div id="agent-subtab-registry">
+          <div class="table-card">
+            <div class="table-card-header">
+              <div class="table-card-title">Agent Registry</div>
+              <button class="btn" onclick="agentSync()">Sync from Git</button>
+            </div>
+            <div id="agents-table-wrap"><div class="empty-state">Loading…</div></div>
+          </div>
+          <!-- Agent detail + flow visualizer -->
+          <div id="agent-detail-panel" style="display:none;margin-top:20px">
+            <div class="table-card">
+              <div class="table-card-header">
+                <div>
+                  <div class="table-card-title" id="agent-detail-name">Agent Detail</div>
+                  <div id="agent-detail-meta" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
+                </div>
+                <button class="btn" onclick="closeAgentDetail()">✕ Close</button>
+              </div>
+              <div id="agent-flow-canvas" style="min-height:220px;padding:16px;overflow:auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Runs tab -->
+        <div id="agent-subtab-runs" style="display:none">
+          <div class="table-card">
+            <div class="table-card-header">
+              <div class="table-card-title">Agent Runs</div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <select id="runs-filter-status" class="form-input" onchange="loadAgentRuns()" style="width:130px">
+                  <option value="">All statuses</option>
+                  <option value="queued">Queued</option>
+                  <option value="running">Running</option>
+                  <option value="done">Done</option>
+                  <option value="failed">Failed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <button class="btn" onclick="loadAgentRuns()">Refresh</button>
+              </div>
+            </div>
+            <div id="runs-table-wrap"><div class="empty-state">Loading…</div></div>
+          </div>
+          <!-- Run trace panel -->
+          <div id="run-trace-panel" style="display:none;margin-top:20px">
+            <div class="table-card">
+              <div class="table-card-header">
+                <div>
+                  <div class="table-card-title" id="run-trace-title">Run Trace</div>
+                  <div id="run-trace-meta" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn btn-danger" id="run-cancel-btn" onclick="cancelCurrentRun()" style="display:none">Cancel Run</button>
+                  <button class="btn" onclick="closeRunTrace()">✕ Close</button>
+                </div>
+              </div>
+              <div id="run-trace-steps" style="padding:12px 0"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspaces tab -->
+        <div id="agent-subtab-workspaces" style="display:none">
+          <div class="table-card">
+            <div class="table-card-header">
+              <div class="table-card-title">Workspaces</div>
+            </div>
+            <div id="workspaces-table-wrap"><div class="empty-state">Loading…</div></div>
+          </div>
+          <!-- Workspace detail -->
+          <div id="workspace-detail-panel" style="display:none;margin-top:20px">
+            <div class="table-card">
+              <div class="table-card-header">
+                <div class="table-card-title" id="ws-detail-name">Workspace State</div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn btn-danger" onclick="clearCurrentWorkspace()">Clear State</button>
+                  <button class="btn" onclick="closeWorkspaceDetail()">✕ Close</button>
+                </div>
+              </div>
+              <pre id="ws-state-json" style="background:var(--bg);padding:16px;border-radius:8px;overflow:auto;font-size:12px;max-height:400px"></pre>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /view-agents -->
+
   </main>
 </div>
 
@@ -622,5 +800,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="/dashboard/static/app.js"></script>
+<script src="/dashboard/static/agents.js"></script>
+<script src="/dashboard/static/accounts.js"></script>
 </body>
 </html>

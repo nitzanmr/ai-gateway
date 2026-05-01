@@ -148,6 +148,81 @@ CREATE INDEX IF NOT EXISTS idx_violations_request ON guardrail_violations (reque
 CREATE INDEX IF NOT EXISTS idx_violations_rule    ON guardrail_violations (rule_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_violations_created ON guardrail_violations (created_at DESC);
 
+CREATE TABLE IF NOT EXISTS claude_accounts (
+    id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name              VARCHAR(100) NOT NULL,
+    token_enc         TEXT         NOT NULL,
+    refresh_token_enc TEXT,
+    expires_at        TIMESTAMPTZ,
+    token_prefix      VARCHAR(30)  NOT NULL,
+    active            BOOLEAN      DEFAULT TRUE,
+    created_at        TIMESTAMPTZ  DEFAULT NOW(),
+    last_used_at      TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_claude_accounts_active ON claude_accounts (active, created_at DESC);
+
+-- Agent system tables (Phase 6)
+-- agent_workspaces must come before agent_runs (FK reference)
+CREATE TABLE IF NOT EXISTS agent_workspaces (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        TEXT        UNIQUE NOT NULL,
+    description TEXT,
+    state       JSONB       NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMPTZ DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name           TEXT        UNIQUE NOT NULL,
+    description    TEXT,
+    version        TEXT        NOT NULL DEFAULT '1.0',
+    model          TEXT        NOT NULL,
+    system_prompt  TEXT        NOT NULL,
+    tools_json     JSONB       NOT NULL DEFAULT '[]',
+    max_iterations INT         NOT NULL DEFAULT 10,
+    timeout_s      INT         NOT NULL DEFAULT 300,
+    trigger_json   JSONB       NOT NULL DEFAULT '{}',
+    source_file    TEXT,
+    source_git     TEXT,
+    active         BOOLEAN     NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMPTZ DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id     UUID        NOT NULL REFERENCES agents(id),
+    workspace_id UUID        REFERENCES agent_workspaces(id),
+    status       TEXT        NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','done','failed','cancelled')),
+    task         TEXT        NOT NULL,
+    result       TEXT,
+    error        TEXT,
+    iterations   INT         NOT NULL DEFAULT 0,
+    key_id       UUID        REFERENCES proxy_keys(id),
+    started_at   TIMESTAMPTZ,
+    finished_at  TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_runs_agent  ON agent_runs (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_run_steps (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    run_id      UUID        NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+    step_num    INT         NOT NULL,
+    role        TEXT        NOT NULL CHECK (role IN ('assistant','tool_result')),
+    content     TEXT,
+    tool_name   TEXT,
+    tool_input  JSONB,
+    tool_output TEXT,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_steps_run ON agent_run_steps (run_id, step_num);
+
 -- Phase 2 migrations (idempotent)
 DO $$ BEGIN
   ALTER TABLE guardrail_violations ALTER COLUMN match_location TYPE TEXT;
@@ -168,6 +243,11 @@ EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN
   ALTER TABLE usage_daily ALTER COLUMN provider TYPE VARCHAR(100);
 EXCEPTION WHEN others THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE proxy_keys
+    ADD COLUMN claude_account_id UUID REFERENCES claude_accounts(id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_column THEN NULL; WHEN others THEN NULL; END $$;
 """
 
 

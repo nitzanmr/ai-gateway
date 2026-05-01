@@ -39,6 +39,7 @@ from src.api.chat import (
     _log_to_db,
 )
 from src.auth import validate_key
+from src.accounts import get_account_token
 from src.backends.claude import call_claude
 from src.config import (
     REQUIRE_AUTH,
@@ -529,10 +530,13 @@ async def _precheck(request: Request, body: dict, t0: float):
             blocked_by_guardrail=True, violations=violation_dicts,
             key_id=key_record.id if key_record else None,
         ))
+        _blocked_names = ", ".join(
+            v.rule_name for v in violations if v.action_taken == "blocked"
+        ) or "content policy"
         return (key_record, prompt_chars_original, guardrail_actions, True, violation_dicts, redacted_body,
                 JSONResponse(
                     {"type": "error", "error": {"type": "invalid_request_error",
-                                                 "message": "Request blocked by content policy."}},
+                                                 "message": f"Request blocked by guardrail: detected {_blocked_names}."}},
                     status_code=400,
                 ))
 
@@ -568,6 +572,16 @@ async def messages(request: Request):
 
     # ── Route: passthrough vs CLI ──────────────────────────────────────────
     upstream_token = _extract_upstream_token(request)
+
+    # If the client did not provide an upstream token but the proxy key has a
+    # bound Claude account, inject the gateway-stored token instead.
+    if not upstream_token and key_record and key_record.claude_account_id:
+        upstream_token = await get_account_token(key_record.claude_account_id)
+        if upstream_token:
+            logger.info(
+                "[anthropic_compat] injecting gateway-stored token for key=%s account=%s",
+                key_record.id, key_record.claude_account_id,
+            )
 
     if upstream_token:
         # Forward directly to api.anthropic.com with the OAuth / API key token
@@ -646,6 +660,7 @@ async def count_tokens(request: Request):
 
     If no upstream token is available, return a rough estimate so Claude Code
     does not hard-fail (it treats count_tokens as best-effort).
+    Guardrails are applied before forwarding to prevent secret leakage.
     """
     try:
         body: dict = await request.json()
@@ -657,16 +672,29 @@ async def count_tokens(request: Request):
 
     upstream_token = _extract_upstream_token(request)
     if not upstream_token:
-        # Rough estimate: 1 token ≈ 4 chars
+        # Rough estimate: 1 token ≈ 4 chars — no upstream call, no secrets leak
         all_text = json.dumps(body.get("messages", []) + [body.get("system", "")])
         return JSONResponse({"input_tokens": max(1, len(all_text) // 4)})
+
+    # Apply guardrails before forwarding to api.anthropic.com
+    redacted_body, violations, blocked = await _scan_and_redact_body(body)
+
+    if blocked:
+        _blocked_names = ", ".join(
+            v.rule_name for v in violations if v.action_taken == "blocked"
+        ) or "content policy"
+        return JSONResponse(
+            {"type": "error", "error": {"type": "invalid_request_error",
+                                         "message": f"Request blocked by guardrail: detected {_blocked_names}."}},
+            status_code=400,
+        )
 
     up_headers = _build_upstream_headers(request, upstream_token)
     upstream_url = f"{ANTHROPIC_UPSTREAM_URL}/v1/messages/count_tokens"
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
-            resp = await client.post(upstream_url, json=body, headers=up_headers)
+            resp = await client.post(upstream_url, json=redacted_body, headers=up_headers)
         return JSONResponse(content=resp.json(), status_code=resp.status_code)
     except Exception as exc:
         logger.warning("[count_tokens] upstream error: %s — returning estimate", exc)

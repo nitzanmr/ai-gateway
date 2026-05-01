@@ -77,6 +77,14 @@ spec:
           value: "0.3"
         - name: EMBED_COLLECTION
           value: "gateway_kb"
+        - name: AGENT_REPO_URL
+          value: "file:///app/agents"
+        - name: AGENT_REPO_BRANCH
+          value: "main"
+        - name: AGENT_SYNC_INTERVAL_S
+          value: "0"
+        - name: AGENT_CODE_SANDBOX
+          value: "docker"
       volumeMounts:
         - mountPath: /root/.claude
           name: claude-auth

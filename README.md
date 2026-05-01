@@ -2,20 +2,23 @@
 
 A self-hosted, OpenAI-compatible AI proxy that routes requests to Claude CLI, Gemini CLI, and GitHub Models — with no API keys required for Claude or Gemini (OAuth-based).
 
-Includes a full analytics and management dashboard with guardrails, API key management, alerts, and live request streaming.
+Includes a full analytics and management dashboard, guardrails engine, API key management, an agent execution system, embeddings/RAG pipeline, and live request streaming.
 
 ---
 
 ## Features
 
 - **OpenAI-compatible API** at `/v1/chat/completions` — drop-in replacement for any OpenAI client
+- **Anthropic Messages API** at `/v1/messages` — drop-in for Anthropic SDK clients
 - **Multiple backends**: Claude (via `claude` CLI), Gemini (via `gemini` CLI), GitHub Models (GPT-4o, GPT-4.1, Grok, DeepSeek, etc.)
 - **Vision support** via GitHub Models
-- **Guardrails engine**: 17 built-in rules for secrets, PII, and prompt injection detection
-- **API key management** with per-key daily/monthly character limits
+- **Guardrails engine**: 17 built-in rules for secrets, PII, and prompt injection detection; runtime-configurable
+- **API key management** with per-key daily/monthly character limits and role-based provider allowlists
 - **Analytics dashboard** with cost tracking, usage charts, and live log streaming
 - **Alert rules** for threshold-based usage monitoring
-- **Anthropic OAuth passthrough** for direct API access with real Anthropic keys
+- **Agent execution system**: YAML-defined agents running server-side async tool loops (HTTP, git, code sandbox, sub-agent)
+- **Embeddings / RAG**: ONNX-based local embeddings + ChromaDB; retrieved chunks injected into chat transparently
+- **Claude account management**: multi-account OAuth support
 - **PostgreSQL logging** (optional — gateway works without a DB)
 
 ---
@@ -145,6 +148,24 @@ response = client.chat.completions.create(
 print(response.choices[0].message.content)
 ```
 
+#### Anthropic SDK usage
+
+The gateway also exposes `/v1/messages` so Anthropic SDK clients work without change:
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(
+    base_url="http://localhost:9000",
+    api_key="none",
+)
+message = client.messages.create(
+    model="claude-sonnet-4-6",
+    max_tokens=1024,
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+```
+
 ### Available Models
 
 | Model name | Backend |
@@ -172,6 +193,7 @@ Visit `http://localhost:9000/dashboard` for:
 - **Guardrails** — manage rules, view violations, test patterns
 - **API Keys** — create/rotate keys with per-key usage limits
 - **Alerts** — configure threshold alerts with cooldown and notification rules
+- **Agents** — registry of defined agents, run history with step traces, and shared workspaces
 
 ### First-time admin key
 
@@ -203,18 +225,83 @@ opencode
 
 ---
 
+## Agent System
+
+Agents are YAML files stored in a git repo and synced into the DB on startup. Configure with `AGENT_REPO_URL`.
+
+```yaml
+# agents/my-agent.yaml
+name: my-agent
+description: Does something useful
+system_prompt: |
+  You are a helpful assistant. Use tools to complete tasks.
+tools:
+  - http
+  - code
+```
+
+Run an agent:
+
+```bash
+curl -X POST http://localhost:9000/v1/agents/my-agent/run \
+  -H "Content-Type: application/json" \
+  -d '{"input": "Summarise the latest commits in https://github.com/org/repo"}'
+```
+
+Poll for results:
+
+```bash
+curl http://localhost:9000/v1/runs/<run_id>
+```
+
+Agents run a server-side loop: call the LLM → parse tool calls → execute → repeat until `DONE: <result>` or no tool calls remain.
+
+---
+
+## Embeddings / RAG
+
+Enable with `EMBED_ENABLED=true`. The gateway uses a local ONNX `all-MiniLM-L6-v2` model and ChromaDB — no external embedding API needed.
+
+```bash
+EMBED_ENABLED=true
+EMBED_DIRS=/path/to/your/docs   # auto-indexed on startup
+EMBED_RAG_ENABLED=true          # inject retrieved chunks into chat system prompts
+```
+
+Use the OpenAI embeddings endpoint directly:
+
+```python
+client.embeddings.create(input="some text", model="text-embedding-ada-002")
+```
+
+---
+
 ## Project Structure
 
 ```
 gateway.py              — FastAPI app entry point
+agents/                 — YAML agent definitions (git sync source)
 src/
   config.py             — All env vars and defaults
   auth.py               — Key hashing, validation, cache
+  crypto.py             — Encryption utilities
+  accounts.py           — Claude account management
   backends/             — claude.py, gemini.py, vision.py
-  api/                  — chat.py, analytics.py, guardrails.py, keys.py
+  api/
+    chat.py             — /v1/chat/completions
+    anthropic_compat.py — /v1/messages (Anthropic SDK compat)
+    embeddings.py       — /v1/embeddings + RAG
+    agents.py           — /v1/agents/*, /v1/runs/*
+    claude_accounts.py  — Claude OAuth account management
+    webhooks.py         — GitHub webhook handler
+    analytics.py        — /dashboard/api/usage/* and /logs/*
+    guardrails.py       — /dashboard/api/guardrails/* CRUD
+    keys.py             — /dashboard/api/keys/* CRUD
   db/pool.py            — asyncpg pool + schema migrations
   guardrails/           — engine.py, seed.py (17 built-in rules)
-  dashboard/            — index.html, app.js, style.css
+  embeddings/           — ONNX model, ChromaDB store, ingest pipeline
+  agents/               — sync.py, executor.py, tools/ (http, git, code, sub_agent)
+  dashboard/            — index.html, app.js, accounts.js, agents.js, style.css
 Containerfile           — Container image (Node 22 + Python 3)
 pod.yaml                — Podman pod spec (gateway + PostgreSQL sidecar)
 run.sh                  — Build and deploy script

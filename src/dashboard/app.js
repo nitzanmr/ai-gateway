@@ -62,6 +62,8 @@ function switchView(name) {
     keys:       ['API Keys',    'Proxy key management & authentication'],
     alerts:     ['Alerts',      'Usage threshold alert rules'],
     knowledge:  ['Knowledge Base', 'Vector search & RAG context management'],
+    agents:     ['Agents',         'Agent registry, runs & workspaces'],
+    accounts:   ['Claude Accounts', 'Manage gateway-level Claude OAuth sessions'],
   };
   const [title, sub] = titles[name] || ['Dashboard', ''];
   document.getElementById('page-title').textContent = title;
@@ -72,6 +74,8 @@ function switchView(name) {
   if (name === 'keys')       loadKeys();
   if (name === 'alerts')     loadAlerts();
   if (name === 'knowledge')  loadKnowledgeBase();
+  if (name === 'agents')     loadAgentsView();
+  if (name === 'accounts')   loadAccounts();
 }
 
 function switchGuardrailTab(tab) {
@@ -1000,6 +1004,7 @@ function openKeyForm(key = null) {
   document.getElementById('key-form-error').textContent = '';
   document.getElementById('key-form-wrap').style.display = '';
   document.getElementById('kf-name').focus();
+  populateAccountsDropdown(key?.claude_account_id || null);
 }
 
 function closeKeyForm() {
@@ -1027,6 +1032,7 @@ async function submitKeyForm() {
     allowed_providers: providers,
     daily_char_limit: daily, monthly_char_limit: monthly,
     expires_at: expires ? new Date(expires).toISOString() : null,
+    claude_account_id: document.getElementById('key-claude-account').value || null,
   };
 
   try {
@@ -1108,6 +1114,23 @@ function copyKeyToClipboard() {
   }).catch(() => {
     prompt('Copy this key:', pendingRevealKey);
   });
+}
+
+// Load Claude accounts into the key form dropdown
+async function populateAccountsDropdown(selectedId) {
+  const sel = document.getElementById('key-claude-account');
+  if (!sel) return;
+  try {
+    const accounts = await apiFetch('/claude-accounts');
+    sel.innerHTML = '<option value="">— None (use local CLI) —</option>';
+    accounts.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.id;
+      opt.textContent = a.name + ' (' + a.token_prefix + ')';
+      if (a.id === selectedId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch (_) {}
 }
 
 // ---------------------------------------------------------------------------

@@ -48,6 +48,7 @@ class KeyCreate(BaseModel):
     daily_char_limit: Optional[int] = None
     monthly_char_limit: Optional[int] = None
     expires_at: Optional[str] = None
+    claude_account_id: Optional[str] = None      # ← add this
 
 
 class KeyUpdate(BaseModel):
@@ -58,6 +59,7 @@ class KeyUpdate(BaseModel):
     monthly_char_limit: Optional[int] = None
     active: Optional[bool] = None
     expires_at: Optional[str] = None
+    claude_account_id: Optional[str] = None      # ← add this (None = no change, "" = unbind)
 
 
 # ---------------------------------------------------------------------------
@@ -85,6 +87,7 @@ async def list_keys():
                 pk.expires_at,
                 pk.created_at,
                 pk.updated_at,
+                pk.claude_account_id::text,
                 COUNT(rl.id)                                                            AS requests_today,
                 COALESCE(SUM(rl.prompt_chars + rl.response_chars)
                     FILTER (WHERE rl.created_at >= date_trunc('day',   now())), 0)      AS chars_today,
@@ -119,15 +122,16 @@ async def create_key(body: KeyCreate):
             """
             INSERT INTO proxy_keys
                 (name, key_hash, key_prefix, role, allowed_providers,
-                 daily_char_limit, monthly_char_limit, expires_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                 daily_char_limit, monthly_char_limit, expires_at, claude_account_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING id::text, name, key_prefix, role, allowed_providers,
                       daily_char_limit, monthly_char_limit, active,
-                      expires_at, created_at, updated_at
+                      expires_at, created_at, updated_at, claude_account_id::text
             """,
             body.name, key_hash, key_prefix, body.role,
             body.allowed_providers,
             body.daily_char_limit, body.monthly_char_limit, expires_at,
+            body.claude_account_id or None,
         )
 
     result = _serialize([row])[0]
@@ -169,6 +173,9 @@ async def update_key(key_id: str, body: KeyUpdate):
     if body.monthly_char_limit is not None: add("monthly_char_limit", body.monthly_char_limit)
     if body.active            is not None: add("active",             body.active)
     if body.expires_at        is not None: add("expires_at",         datetime.fromisoformat(body.expires_at))
+    if body.claude_account_id is not None:
+        # Empty string means unbind; any other value sets the account
+        add("claude_account_id", body.claude_account_id if body.claude_account_id else None)
 
     if not updates:
         raise HTTPException(400, "No fields to update")
@@ -183,7 +190,7 @@ async def update_key(key_id: str, body: KeyUpdate):
             WHERE id = ${i}::uuid
             RETURNING id::text, name, key_prefix, role, allowed_providers,
                       daily_char_limit, monthly_char_limit, active,
-                      expires_at, created_at, updated_at
+                      expires_at, created_at, updated_at, claude_account_id::text
             """,
             *params,
         )
